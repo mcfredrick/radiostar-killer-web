@@ -11,7 +11,33 @@ import {
   EncodedPacketSink,
   ALL_FORMATS,
   QUALITY_HIGH,
+  QUALITY_MEDIUM,
+  QUALITY_LOW,
+  canEncodeAudio,
 } from 'mediabunny';
+
+/**
+ * Different browsers/OSes support different AAC encoder configurations (a
+ * specific bitrate/sample-rate/channel combo can be rejected even though
+ * AAC itself is supported). Probe a few real candidates rather than
+ * hardcoding one, falling back to Opus and finally uncompressed PCM (which
+ * can never fail to "encode", just costs more space).
+ */
+async function pickAudioConfig(numberOfChannels, sampleRate) {
+  const candidates = [
+    { codec: 'aac', quality: QUALITY_HIGH },
+    { codec: 'aac', quality: QUALITY_MEDIUM },
+    { codec: 'aac', quality: QUALITY_LOW },
+    { codec: 'opus', quality: QUALITY_HIGH },
+    { codec: 'opus', quality: QUALITY_MEDIUM },
+  ];
+  for (const candidate of candidates) {
+    if (await canEncodeAudio(candidate.codec, { numberOfChannels, sampleRate, quality: candidate.quality })) {
+      return candidate;
+    }
+  }
+  return { codec: 'pcm-s16', quality: undefined };
+}
 import init, { analyze_beats } from './wasm/beat-track-wasm/beat_track_wasm.js';
 
 /**
@@ -224,7 +250,11 @@ export async function muxAudio(videoOnlyBuffer, audioBuffer, onProgress = () => 
     const videoPacketSource = new EncodedVideoPacketSource(videoTrack.codec);
     output.addVideoTrack(videoPacketSource, { frameRate: videoTrack.frameRate ?? undefined });
 
-    const audioSource = new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH });
+    const audioConfig = await pickAudioConfig(audioBuffer.numberOfChannels, audioBuffer.sampleRate);
+    onProgress(`Audio codec: ${audioConfig.codec}${audioConfig.quality ? '' : ' (uncompressed fallback)'}`);
+    const audioSource = new AudioBufferSource(
+      audioConfig.quality ? { codec: audioConfig.codec, quality: audioConfig.quality } : { codec: audioConfig.codec }
+    );
     output.addAudioTrack(audioSource);
 
     await output.start();
