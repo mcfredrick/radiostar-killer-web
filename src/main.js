@@ -1,10 +1,13 @@
-import { runPipeline, muxAudio, AudioMuxError } from './pipeline.js';
+import { runPipeline, muxAudio, applyVhsLook, AudioMuxError } from './pipeline.js';
 import { pickFiles } from './filepicker.js';
 
 const log = document.getElementById('log');
+const demoVideo = document.getElementById('demo-video');
+const demoBadge = document.querySelector('.demo-badge');
 const resultVideo = document.getElementById('result');
-const screenFrame = document.getElementById('screen-frame');
 const downloadLink = document.getElementById('download');
+const generateVhsBtn = document.getElementById('generate-vhs');
+const downloadVhsLink = document.getElementById('download-vhs');
 const buildBtn = document.getElementById('build');
 const retryBtn = document.getElementById('retry-audio');
 const effectsEnabled = document.getElementById('effects-enabled');
@@ -61,16 +64,57 @@ function append(msg) {
   log.scrollTop = log.scrollHeight;
 }
 
-function showResult(buffer) {
-  const blob = new Blob([buffer], { type: 'video/mp4' });
+// Kept around so "Generate VHS look" can reprocess the already-built video
+// instead of rebuilding every clip from scratch.
+let lastBuild = null; // { videoOnlyBuffer, audioBuffer, resolution, fps }
+
+function showResult(result) {
+  const blob = new Blob([result.buffer], { type: 'video/mp4' });
   const url = URL.createObjectURL(blob);
+
+  demoVideo.hidden = true;
+  demoBadge.hidden = true;
   resultVideo.src = url;
-  screenFrame.hidden = false;
+  resultVideo.hidden = false;
+
   downloadLink.href = url;
   downloadLink.hidden = false;
-  window.__lastOutput = buffer;
-  append(`Output ready (${(buffer.byteLength / 1024 / 1024).toFixed(2)}MB).`);
+  generateVhsBtn.hidden = false;
+  downloadVhsLink.hidden = true;
+
+  lastBuild = {
+    videoOnlyBuffer: result.videoOnlyBuffer,
+    audioBuffer: result.audioBuffer,
+    resolution: result.resolution,
+    fps: result.fps,
+  };
+
+  window.__lastOutput = result.buffer;
+  append(`Output ready (${(result.buffer.byteLength / 1024 / 1024).toFixed(2)}MB).`);
 }
+
+generateVhsBtn.addEventListener('click', async () => {
+  if (!lastBuild) return;
+  generateVhsBtn.disabled = true;
+  try {
+    const buffer = await applyVhsLook(
+      lastBuild.videoOnlyBuffer,
+      lastBuild.audioBuffer,
+      lastBuild.resolution,
+      lastBuild.fps,
+      append
+    );
+    const blob = new Blob([buffer], { type: 'video/mp4' });
+    downloadVhsLink.href = URL.createObjectURL(blob);
+    downloadVhsLink.hidden = false;
+    window.__lastVhsOutput = buffer;
+    append(`VHS version ready (${(buffer.byteLength / 1024 / 1024).toFixed(2)}MB).`);
+  } catch (e) {
+    append(`VHS pass failed: ${e && e.stack ? e.stack : e}`);
+  } finally {
+    generateVhsBtn.disabled = false;
+  }
+});
 
 let pendingRetry = null; // { videoOnlyBuffer, audioBuffer }
 
@@ -80,7 +124,13 @@ async function runAudioMuxRetry() {
   retryBtn.hidden = true;
   try {
     const buffer = await muxAudio(pendingRetry.videoOnlyBuffer, pendingRetry.audioBuffer, append);
-    showResult(buffer);
+    showResult({
+      buffer,
+      videoOnlyBuffer: pendingRetry.videoOnlyBuffer,
+      audioBuffer: pendingRetry.audioBuffer,
+      resolution: pendingRetry.resolution,
+      fps: pendingRetry.fps,
+    });
     pendingRetry = null;
   } catch (e) {
     append(`Retry failed: ${e && e.stack ? e.stack : e}`);
@@ -101,13 +151,15 @@ buildBtn.addEventListener('click', async () => {
   buildBtn.disabled = true;
   retryBtn.hidden = true;
   downloadLink.hidden = true;
+  generateVhsBtn.hidden = true;
+  downloadVhsLink.hidden = true;
   pendingRetry = null;
+  lastBuild = null;
   log.textContent = '';
-  screenFrame.hidden = true;
 
   try {
     const t0 = performance.now();
-    const buffer = await runPipeline({
+    const result = await runPipeline({
       clipFiles,
       audioFile,
       seed: 1,
@@ -117,12 +169,12 @@ buildBtn.addEventListener('click', async () => {
     });
     const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
     append(`Total wall time: ${elapsed}s`);
-    showResult(buffer);
+    showResult(result);
   } catch (e) {
     if (e instanceof AudioMuxError) {
       append(`ERROR: ${e.message}`);
       append('The video itself was already built successfully. Click "Retry audio mux" to finish without rebuilding it.');
-      pendingRetry = { videoOnlyBuffer: e.videoOnlyBuffer, audioBuffer: e.audioBuffer };
+      pendingRetry = { videoOnlyBuffer: e.videoOnlyBuffer, audioBuffer: e.audioBuffer, resolution: [1920, 1080], fps: 30 };
       retryBtn.hidden = false;
     } else {
       append(`ERROR: ${e && e.stack ? e.stack : e}`);

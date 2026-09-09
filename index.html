@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8">
   <title>RADIOSTAR KILLER</title>
+  <!-- Privacy-friendly analytics by Plausible -->
+  <script async src="https://traffic.dayjob.dev/js/pa-PL9SAirynO3pj1P5tkf4k.js"></script>
+  <script>
+    window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+    plausible.init()
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
@@ -184,6 +190,7 @@
     }
 
     .screen {
+      position: relative;
       border: 10px solid #1c1c24;
       border-radius: 10px;
       box-shadow: 0 0 0 3px #000, 0 8px 24px rgba(0,0,0,0.6), inset 0 0 20px rgba(0,0,0,0.6);
@@ -191,6 +198,20 @@
       margin-top: 1.25rem;
     }
     .screen video { display: block; width: 100%; }
+
+    .demo-badge {
+      position: absolute;
+      top: 0.6rem;
+      left: 0.6rem;
+      z-index: 5;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.6rem;
+      color: var(--vhs-yellow);
+      background: rgba(0,0,0,0.55);
+      padding: 0.4rem 0.6rem;
+      border-radius: 3px;
+      pointer-events: none;
+    }
 
     a.download {
       display: block;
@@ -207,6 +228,19 @@
       letter-spacing: 0.5px;
     }
     a.download:active { transform: translateY(2px); }
+
+    button#generate-vhs {
+      background: var(--vhs-pink);
+      border-bottom-color: #8a0a7a;
+      display: block;
+      width: 100%;
+      margin-top: 0.75rem;
+    }
+
+    a.download.vhs {
+      background: var(--vhs-pink);
+      border-bottom-color: #8a0a7a;
+    }
   </style>
 </head>
 <body>
@@ -253,10 +287,14 @@
     <pre id="log"></pre>
   </div>
 
-  <div class="screen" id="screen-frame" hidden>
-    <video id="result" controls></video>
+  <div class="screen" id="screen-frame">
+    <div class="demo-badge">▶ DEMO: YOUR VIDEO SHOWS UP HERE</div>
+    <video id="demo-video" src="/demo.mp4" autoplay muted loop playsinline></video>
+    <video id="result" controls hidden></video>
   </div>
-  <a id="download" class="download" hidden download="radiostar-killer-output.mp4">⇓ DOWNLOAD VIDEO</a>
+  <a id="download" class="download" hidden download="radiostar-killer-output.mp4">⇓ DOWNLOAD (CLEAN)</a>
+  <button id="generate-vhs" hidden>📼 GENERATE VHS LOOK</button>
+  <a id="download-vhs" class="download vhs" hidden download="radiostar-killer-output-vhs.mp4">⇓ DOWNLOAD (VHS LOOK)</a>
 
   <script type="module" src="/src/main.js"></script>
 </body>

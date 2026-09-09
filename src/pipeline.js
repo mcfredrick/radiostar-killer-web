@@ -104,6 +104,106 @@ function applyEffectToCanvas(ctx, width, height, effect, progress) {
   ctx.putImageData(imageData, 0, 0);
 }
 
+let vhsOverlayCache = null;
+
+/** A scanlines + vignette overlay, rendered once per resolution and reused every frame. */
+function getVhsOverlay(width, height) {
+  if (vhsOverlayCache && vhsOverlayCache.width === width && vhsOverlayCache.height === height) {
+    return vhsOverlayCache;
+  }
+  const overlay = document.createElement('canvas');
+  overlay.width = width;
+  overlay.height = height;
+  const octx = overlay.getContext('2d');
+
+  octx.fillStyle = 'rgba(0,0,0,0.18)';
+  for (let y = 0; y < height; y += 3) {
+    octx.fillRect(0, y, width, 1);
+  }
+
+  const grad = octx.createRadialGradient(
+    width / 2, height / 2, height * 0.35,
+    width / 2, height / 2, height * 0.75
+  );
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.45)');
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, width, height);
+
+  vhsOverlayCache = overlay;
+  return overlay;
+}
+
+/**
+ * Draw `srcCanvas` onto `ctx` with a VHS tape look baked into the pixels:
+ * desaturated/warm color grade + slight softness (native canvas filters,
+ * GPU-accelerated), a cheap red/cyan fringing pass to fake chromatic
+ * aberration, and a scanline+vignette overlay.
+ */
+function drawVhsFrame(ctx, srcCanvas, width, height) {
+  ctx.filter = 'saturate(0.8) contrast(1.08) sepia(0.12) blur(0.4px)';
+  ctx.drawImage(srcCanvas, 0, 0, width, height);
+  ctx.filter = 'none';
+
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.22;
+  ctx.filter = 'brightness(0.6) sepia(1) hue-rotate(-50deg) saturate(6)';
+  ctx.drawImage(srcCanvas, -1.5, 0, width, height);
+  ctx.filter = 'brightness(0.6) sepia(1) hue-rotate(150deg) saturate(6)';
+  ctx.drawImage(srcCanvas, 1.5, 0, width, height);
+  ctx.filter = 'none';
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  ctx.drawImage(getVhsOverlay(width, height), 0, 0);
+}
+
+/**
+ * Re-render a finished video-only MP4 with the VHS look baked into every
+ * frame, then mux in the given audio. Reuses the already-built video
+ * (no re-decoding of source clips), so this is fast relative to the
+ * original build.
+ */
+export async function applyVhsLook(videoOnlyBuffer, audioBuffer, resolution = [1920, 1080], fps = 30, onProgress = () => {}) {
+  const [width, height] = resolution;
+  const input = new Input({
+    source: new BlobSource(new Blob([videoOnlyBuffer], { type: 'video/mp4' })),
+    formats: ALL_FORMATS,
+  });
+
+  try {
+    const videoTrack = await input.getPrimaryVideoTrack();
+    const sink = new CanvasSink(videoTrack, { width, height, fit: 'cover' });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+    const videoSource = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
+    output.addVideoTrack(videoSource, { frameRate: fps });
+    await output.start();
+
+    let globalTime = 0;
+    const frameDuration = 1 / fps;
+    onProgress('Applying VHS look...');
+    for await (const { canvas: frameCanvas } of sink.canvases()) {
+      drawVhsFrame(ctx, frameCanvas, width, height);
+      await videoSource.add(globalTime, frameDuration);
+      globalTime += frameDuration;
+    }
+
+    onProgress('Finalizing VHS video...');
+    await output.finalize();
+    const vhsVideoOnly = output.target.buffer;
+
+    return await muxAudio(vhsVideoOnly, audioBuffer, onProgress);
+  } finally {
+    input.dispose();
+  }
+}
+
 /** Partition beat timestamps into groups of 4 (port of radiostar-killer's group_beats). */
 export function groupBeats(beatTimes, duration, minBeats = 2) {
   const n = beatTimes.length;
@@ -286,11 +386,17 @@ export async function runPipeline({
   const videoOnlyBuffer = output.target.buffer;
 
   onProgress('Video built. Muxing audio...');
+  let buffer;
   try {
-    return await muxAudio(videoOnlyBuffer, audioBuffer, onProgress);
+    buffer = await muxAudio(videoOnlyBuffer, audioBuffer, onProgress);
   } catch (cause) {
     throw new AudioMuxError(cause, videoOnlyBuffer, audioBuffer);
   }
+
+  // videoOnlyBuffer + audioBuffer (+ the resolution/fps used) are returned
+  // alongside the finished video so a VHS-look pass can be requested later
+  // without redoing the (slow) per-clip build; see applyVhsLook().
+  return { buffer, videoOnlyBuffer, audioBuffer, resolution, fps };
 }
 
 /**

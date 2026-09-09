@@ -66,17 +66,33 @@ async function main() {
 
       console.log('\n=== LOG ===\n' + (await page.textContent('#log')));
 
-      const b64 = await page.evaluate(() => {
-        const buf = window.__lastOutput;
-        if (!buf) return null;
-        let binary = '';
-        const bytes = new Uint8Array(buf);
-        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-        return btoa(binary);
-      });
-      if (b64) {
-        writeFileSync('/tmp/browser_pipeline_output.mp4', Buffer.from(b64, 'base64'));
-        console.log('saved output to /tmp/browser_pipeline_output.mp4');
+      const saveBuffer = async (windowVar, path) => {
+        const b64 = await page.evaluate((v) => {
+          const buf = window[v];
+          if (!buf) return null;
+          let binary = '';
+          const bytes = new Uint8Array(buf);
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          return btoa(binary);
+        }, windowVar);
+        if (b64) {
+          writeFileSync(path, Buffer.from(b64, 'base64'));
+          console.log(`saved output to ${path}`);
+        }
+      };
+
+      await saveBuffer('__lastOutput', '/tmp/browser_pipeline_output.mp4');
+
+      if (process.env.VHS) {
+        await page.click('#generate-vhs');
+        await page.waitForFunction(
+          () => document.getElementById('log').textContent.includes('VHS version ready') ||
+                document.getElementById('log').textContent.includes('VHS pass failed'),
+          undefined,
+          { timeout: timeoutMs }
+        );
+        console.log('\n=== LOG (after VHS) ===\n' + (await page.textContent('#log')));
+        await saveBuffer('__lastVhsOutput', '/tmp/browser_pipeline_output_vhs.mp4');
       }
     } finally {
       await browser.close();

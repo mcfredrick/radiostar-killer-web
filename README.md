@@ -41,7 +41,16 @@ The `run-spike*.mjs` / `spike2.js` files are kept as a record of the
 | `clipfx-wasm` (sibling repo) | `wasm-bindgen` wrapper exposing `clipfx-rs`'s 11 per-frame effects to JS |
 | `src/pipeline.js` | Orchestration: decode audio, detect beats, group beats, assign clips, build composed video (with effects) via Mediabunny, checkpoint + remux audio separately |
 | `src/filepicker.js` | File pickers via the File System Access API, which remembers the last-used directory per picker `id` in Chromium browsers; falls back to a plain `<input type=file>` elsewhere |
-| `src/main.js` | UI: file pickers, effect toggle/rate, build button, retry-audio-mux button, progress log, video preview, download link |
+| `src/main.js` | UI: file pickers, effect toggle/rate, build button, retry-audio-mux button, VHS-look pass button, progress log, video preview, download links |
+
+Retro VHS/CRT theme throughout (scanlines, chromatic-aberration title, tape-deck
+buttons). A "VHS look" pass is also a real feature, not just page styling: it
+re-decodes the built video and bakes scanlines, vignette, a warm/desaturated
+color grade, and a cheap chromatic-aberration pass into the actual frames
+(canvas filters + a cached overlay canvas, no per-pixel JS needed), then
+remuxes the original audio back in. Offered as a separate download alongside
+the clean version, generated on demand from the already-built video (no
+clip re-processing). Analytics: self-hosted Plausible.
 
 ## Run it
 
@@ -66,11 +75,11 @@ EFFECTS=1 node run-pipeline-test.mjs ...   # exercise the effects path
 
 ## Not yet done
 
-- No UI polish/visual design pass (functional but plain).
 - No error handling for unsupported browsers (e.g. no WebCodecs, no
   File System Access API beyond the picker fallback).
-- Not deployed anywhere yet (Cloudflare Pages project `radiostar-killer` was
-  created but nothing has been pushed to it).
+- No SEO/explanation copy for first-time visitors yet (planned: a collapsed
+  liner-notes-style panel, real `<meta>` tags, matching the existing panel
+  style, not a page redesign).
 - Effect selection is random-per-clip only (mirroring the Python version's
   `--effects --effect-rate`); no UI to force a specific named effect yet.
 - Not yet ported from the Python version: transitions, split screen, climax
