@@ -1,0 +1,179 @@
+import {
+  Input,
+  Output,
+  Mp4OutputFormat,
+  BufferTarget,
+  BlobSource,
+  CanvasSource,
+  AudioBufferSource,
+  CanvasSink,
+  ALL_FORMATS,
+  QUALITY_HIGH,
+} from 'mediabunny';
+import init, { analyze_beats } from './wasm/beat-track-wasm/beat_track_wasm.js';
+
+let wasmReady = null;
+function ensureWasm() {
+  if (!wasmReady) wasmReady = init();
+  return wasmReady;
+}
+
+/** Partition beat timestamps into groups of 4 (port of radiostar-killer's group_beats). */
+export function groupBeats(beatTimes, duration, minBeats = 2) {
+  const n = beatTimes.length;
+  if (n === 0) return [[0, duration]];
+
+  const groupSize = 4;
+  const groups = [];
+  let i = 0;
+
+  while (i < n) {
+    const remaining = n - i;
+    if (remaining < groupSize) {
+      if (remaining < minBeats && groups.length > 0) {
+        const [prevStart] = groups.pop();
+        groups.push([prevStart, duration]);
+      } else {
+        groups.push([beatTimes[i], duration]);
+      }
+      break;
+    }
+    const start = beatTimes[i];
+    const end = i + groupSize < n ? beatTimes[i + groupSize] : duration;
+    groups.push([start, end]);
+    i += groupSize;
+  }
+
+  if (groups.length > 0 && groups[0][0] > 0) groups[0][0] = 0;
+  return groups;
+}
+
+/** Decode an audio File to a mono Float32Array + sample rate, for beat analysis. */
+async function decodeAudioForAnalysis(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+  const channels = audioBuffer.numberOfChannels;
+  const mono = new Float32Array(audioBuffer.length);
+  for (let c = 0; c < channels; c++) {
+    const data = audioBuffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) mono[i] += data[i] / channels;
+  }
+
+  return { mono, sampleRate: audioBuffer.sampleRate, audioBuffer, audioCtx };
+}
+
+function shuffle(arr, rng) {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function mulberry32(seed) {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Run the full pipeline client-side: analyze beats, assign clips to beat
+ * groups, build a composed video, and mux the original audio. Returns an
+ * MP4 ArrayBuffer.
+ */
+export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution = [1920, 1080], fps = 30, onProgress = () => {} }) {
+  await ensureWasm();
+
+  onProgress('Decoding audio for beat analysis...');
+  const { mono, sampleRate, audioBuffer } = await decodeAudioForAnalysis(audioFile);
+
+  onProgress('Analyzing beats...');
+  const beatResult = analyze_beats(mono, sampleRate);
+  const tempo = beatResult.tempo_bpm;
+  const beatTimes = Array.from(beatResult.beat_times);
+  const duration = audioBuffer.duration;
+  onProgress(`Tempo: ${tempo.toFixed(1)} BPM, ${beatTimes.length} beats, duration ${duration.toFixed(1)}s`);
+
+  const beatGroups = groupBeats(beatTimes, duration, 2);
+  onProgress(`${beatGroups.length} beat groups`);
+
+  // Probe each unique clip's duration.
+  const rng = mulberry32(seed);
+  const durations = new Map();
+  for (const file of clipFiles) {
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    durations.set(file, await input.computeDuration());
+  }
+
+  const shuffled = shuffle(clipFiles, rng);
+  const assignments = beatGroups.map(([start, end], i) => ({
+    file: shuffled[i % shuffled.length],
+    targetDuration: end - start,
+    originalDuration: durations.get(shuffled[i % shuffled.length]),
+  }));
+
+  const [width, height] = resolution;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+  const videoSource = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
+  output.addVideoTrack(videoSource, { frameRate: fps });
+
+  const audioSource = new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH });
+  output.addAudioTrack(audioSource);
+
+  await output.start();
+
+  let globalTime = 0;
+  const frameDuration = 1 / fps;
+
+  for (let idx = 0; idx < assignments.length; idx++) {
+    const a = assignments[idx];
+    onProgress(`Clip ${idx + 1}/${assignments.length}: ${a.file.name} (${a.targetDuration.toFixed(2)}s)`);
+
+    const input = new Input({ source: new BlobSource(a.file), formats: ALL_FORMATS });
+    const videoTrack = await input.getPrimaryVideoTrack();
+    const sink = new CanvasSink(videoTrack, { width, height, fit: 'cover' });
+
+    let start;
+    if (a.originalDuration > a.targetDuration) {
+      const maxStart = a.originalDuration - a.targetDuration;
+      start = rng() * maxStart;
+    } else {
+      start = 0;
+    }
+
+    let elapsed = 0;
+    while (elapsed < a.targetDuration) {
+      const segStart = start + (elapsed % Math.max(a.originalDuration, frameDuration));
+      const segEnd = Math.min(segStart + (a.targetDuration - elapsed), a.originalDuration);
+      for await (const { canvas: frameCanvas } of sink.canvases(segStart, segEnd)) {
+        ctx.drawImage(frameCanvas, 0, 0, width, height);
+        await videoSource.add(globalTime, frameDuration);
+        globalTime += frameDuration;
+        elapsed += frameDuration;
+        if (elapsed >= a.targetDuration) break;
+      }
+      if (segEnd - segStart < frameDuration) break; // avoid infinite loop on tiny/failed reads
+    }
+  }
+
+  onProgress('Adding audio track...');
+  await audioSource.add(audioBuffer);
+
+  onProgress('Finalizing...');
+  await output.finalize();
+
+  onProgress('Done!');
+  return output.target.buffer;
+}

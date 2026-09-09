@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>radiostar-killer (browser pipeline test)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    button { margin-top: 1.5rem; padding: 0.6rem 1.2rem; font-size: 1rem; }
+    pre { background: #f4f4f4; padding: 1rem; white-space: pre-wrap; margin-top: 1.5rem; max-height: 300px; overflow-y: auto; }
+    video { margin-top: 1.5rem; max-width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>radiostar-killer — browser pipeline test</h1>
+
+  <label>Video clips (select multiple)</label>
+  <input type="file" id="clips" accept="video/*" multiple>
+
+  <label>Audio track</label>
+  <input type="file" id="audio" accept="audio/*">
+
+  <button id="build">Build video</button>
+
+  <pre id="log"></pre>
+  <video id="result" controls hidden></video>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
