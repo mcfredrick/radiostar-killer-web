@@ -2,54 +2,261 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>radiostar-killer (browser pipeline test)</title>
+  <title>RADIOSTAR KILLER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem; }
-    label { display: block; margin-top: 1rem; font-weight: 600; }
-    .file-row { display: flex; align-items: center; gap: 0.75rem; }
-    .file-row span { color: #555; font-size: 0.9rem; }
-    button { margin-top: 1.5rem; padding: 0.6rem 1.2rem; font-size: 1rem; }
-    .file-row button { margin-top: 0.4rem; }
-    pre { background: #f4f4f4; padding: 1rem; white-space: pre-wrap; margin-top: 1.5rem; max-height: 300px; overflow-y: auto; }
-    video { margin-top: 1.5rem; max-width: 100%; display: block; }
-    a.download { display: inline-block; margin-top: 1rem; }
+    :root {
+      --vhs-bg: #0d0221;
+      --vhs-bg2: #1a0b2e;
+      --vhs-pink: #ff2ee6;
+      --vhs-cyan: #2ef7ff;
+      --vhs-yellow: #ffe521;
+      --vhs-text: #e8e8f0;
+      --vhs-dim: #8b7fa8;
+    }
+
+    * { box-sizing: border-box; }
+    /* Several rules below set display:block on elements that are also
+       toggled via the hidden attribute (buttons, video, download link);
+       without this, those more specific selectors win over the browser's
+       default [hidden] { display: none }. */
+    [hidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--vhs-bg);
+    }
+
+    body {
+      font-family: 'VT323', monospace;
+      font-size: 20px;
+      color: var(--vhs-text);
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+      position: relative;
+      background:
+        radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.55) 100%),
+        linear-gradient(180deg, var(--vhs-bg2) 0%, var(--vhs-bg) 100%);
+      overflow-x: hidden;
+    }
+
+    /* scanlines */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      background: repeating-linear-gradient(
+        180deg,
+        rgba(0,0,0,0.18) 0px,
+        rgba(0,0,0,0.18) 1px,
+        transparent 2px,
+        transparent 3px
+      );
+      mix-blend-mode: multiply;
+    }
+
+    /* faint tracking flicker */
+    @keyframes flicker {
+      0%, 100% { opacity: 1; }
+      92% { opacity: 1; }
+      93% { opacity: 0.82; }
+      94% { opacity: 1; }
+    }
+    body { animation: flicker 6s infinite; }
+
+    h1.title {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 1.9rem;
+      line-height: 1.4;
+      text-align: center;
+      margin: 0 0 0.25rem;
+      color: var(--vhs-yellow);
+      text-shadow:
+        2px 0 var(--vhs-pink),
+        -2px 0 var(--vhs-cyan);
+      letter-spacing: 1px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: var(--vhs-dim);
+      font-size: 1.1rem;
+      margin-bottom: 2rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .panel {
+      border: 3px solid var(--vhs-cyan);
+      background: rgba(20, 8, 40, 0.6);
+      box-shadow: 0 0 0 2px var(--vhs-bg), 0 0 18px rgba(46, 247, 255, 0.15);
+      border-radius: 4px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .panel-label {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.7rem;
+      color: var(--vhs-pink);
+      margin: 0 0 0.9rem;
+      letter-spacing: 1px;
+    }
+
+    .file-row { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.6rem; }
+    .file-row:last-child { margin-bottom: 0; }
+    .file-row span { color: var(--vhs-dim); font-size: 1.05rem; }
+
+    .plain-label { font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; }
+
+    button {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.65rem;
+      color: var(--vhs-bg);
+      background: var(--vhs-cyan);
+      border: none;
+      border-bottom: 4px solid #0a8a91;
+      border-radius: 3px;
+      padding: 0.75rem 1.1rem;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: transform 0.05s ease;
+    }
+    button:active { transform: translateY(2px); border-bottom-width: 2px; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    button#build {
+      background: var(--vhs-pink);
+      border-bottom-color: #8a0a7a;
+      font-size: 0.85rem;
+      padding: 0.9rem 1.4rem;
+      display: block;
+      width: 100%;
+      margin-top: 0.5rem;
+    }
+
+    button#retry-audio {
+      background: var(--vhs-yellow);
+      border-bottom-color: #9a8600;
+      display: block;
+      width: 100%;
+      margin-top: 0.75rem;
+    }
+
+    input[type="range"] { accent-color: var(--vhs-pink); }
+    input[type="checkbox"] { accent-color: var(--vhs-pink); width: 1.1rem; height: 1.1rem; }
+
+    .rec-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.65rem;
+      color: var(--vhs-pink);
+    }
+    .rec-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--vhs-pink);
+      box-shadow: 0 0 8px var(--vhs-pink);
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.15; } }
+
+    pre#log {
+      font-family: 'VT323', monospace;
+      font-size: 1.15rem;
+      line-height: 1.35;
+      background: #050108;
+      color: #57ff8f;
+      border: 3px solid var(--vhs-cyan);
+      border-radius: 4px;
+      padding: 1rem;
+      white-space: pre-wrap;
+      max-height: 300px;
+      overflow-y: auto;
+      text-shadow: 0 0 4px rgba(87, 255, 143, 0.5);
+    }
+
+    .screen {
+      border: 10px solid #1c1c24;
+      border-radius: 10px;
+      box-shadow: 0 0 0 3px #000, 0 8px 24px rgba(0,0,0,0.6), inset 0 0 20px rgba(0,0,0,0.6);
+      overflow: hidden;
+      margin-top: 1.25rem;
+    }
+    .screen video { display: block; width: 100%; }
+
+    a.download {
+      display: block;
+      text-align: center;
+      margin-top: 1rem;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.7rem;
+      color: var(--vhs-bg);
+      background: var(--vhs-yellow);
+      border-bottom: 4px solid #9a8600;
+      border-radius: 3px;
+      padding: 0.8rem;
+      text-decoration: none;
+      letter-spacing: 0.5px;
+    }
+    a.download:active { transform: translateY(2px); }
   </style>
 </head>
 <body>
-  <h1>radiostar-killer: browser pipeline test</h1>
+  <h1 class="title">RADIOSTAR<br>KILLER</h1>
+  <p class="subtitle">◈ beat-synced music videos, cut live in your browser ◈</p>
 
-  <label>Video clips</label>
-  <div class="file-row">
-    <button id="pick-clips" type="button">Select clips</button>
-    <span id="clips-summary">none selected</span>
+  <div class="panel">
+    <p class="panel-label">▶ SOURCE TAPE: CLIPS</p>
+    <div class="file-row">
+      <button id="pick-clips" type="button">SELECT CLIPS</button>
+      <span id="clips-summary">none selected</span>
+    </div>
   </div>
 
-  <label>Audio track</label>
-  <div class="file-row">
-    <button id="pick-audio" type="button">Select audio</button>
-    <span id="audio-summary">none selected</span>
+  <div class="panel">
+    <p class="panel-label">▶ SOURCE TAPE: AUDIO</p>
+    <div class="file-row">
+      <button id="pick-audio" type="button">SELECT AUDIO</button>
+      <span id="audio-summary">none selected</span>
+    </div>
   </div>
 
-  <label>Effects</label>
-  <div class="file-row">
-    <label style="font-weight: normal;"><input type="checkbox" id="effects-enabled"> Apply random effects</label>
-  </div>
-  <div class="file-row">
-    <label style="font-weight: normal;">Rate: <input type="range" id="effect-rate" min="0" max="1" step="0.05" value="0.75"></label>
-    <span id="effect-rate-value">0.75</span>
+  <div class="panel">
+    <p class="panel-label">▶ FX UNIT</p>
+    <div class="file-row">
+      <label class="plain-label"><input type="checkbox" id="effects-enabled"> Apply random effects</label>
+    </div>
+    <div class="file-row">
+      <label class="plain-label">Rate: <input type="range" id="effect-rate" min="0" max="1" step="0.05" value="0.75"></label>
+      <span id="effect-rate-value">0.75</span>
+    </div>
   </div>
 
-  <button id="build">Build video</button>
-  <button id="retry-audio" hidden>Retry audio mux</button>
+  <button id="build">◉ BUILD VIDEO</button>
+  <button id="retry-audio" hidden>↻ RETRY AUDIO MUX</button>
 
   <!-- Automation-only hooks for testing (Playwright can't drive the native
        File System Access picker or its OS dialog). Not part of the UI. -->
   <input type="file" id="clips-test-hook" multiple hidden>
   <input type="file" id="audio-test-hook" hidden>
 
-  <pre id="log"></pre>
-  <video id="result" controls hidden></video>
-  <a id="download" class="download" hidden download="radiostar-killer-output.mp4">Download video</a>
+  <div class="panel" style="margin-top: 1.25rem;">
+    <p class="panel-label"><span class="rec-indicator"><span class="rec-dot"></span>REC</span> &nbsp;DECK STATUS</p>
+    <pre id="log"></pre>
+  </div>
+
+  <div class="screen" id="screen-frame" hidden>
+    <video id="result" controls></video>
+  </div>
+  <a id="download" class="download" hidden download="radiostar-killer-output.mp4">⇓ DOWNLOAD VIDEO</a>
 
   <script type="module" src="/src/main.js"></script>
 </body>

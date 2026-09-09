@@ -3,6 +3,7 @@ import { pickFiles } from './filepicker.js';
 
 const log = document.getElementById('log');
 const resultVideo = document.getElementById('result');
+const screenFrame = document.getElementById('screen-frame');
 const downloadLink = document.getElementById('download');
 const buildBtn = document.getElementById('build');
 const retryBtn = document.getElementById('retry-audio');
@@ -64,7 +65,7 @@ function showResult(buffer) {
   const blob = new Blob([buffer], { type: 'video/mp4' });
   const url = URL.createObjectURL(blob);
   resultVideo.src = url;
-  resultVideo.hidden = false;
+  screenFrame.hidden = false;
   downloadLink.href = url;
   downloadLink.hidden = false;
   window.__lastOutput = buffer;
@@ -102,7 +103,7 @@ buildBtn.addEventListener('click', async () => {
   downloadLink.hidden = true;
   pendingRetry = null;
   log.textContent = '';
-  resultVideo.hidden = true;
+  screenFrame.hidden = true;
 
   try {
     const t0 = performance.now();
