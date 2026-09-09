@@ -46,8 +46,9 @@ async function main() {
       page.on('pageerror', (err) => console.log('[pageerror]', err));
 
       await page.goto(`http://localhost:${PORT}/`);
-      await page.setInputFiles('#clips', clipPaths);
-      await page.setInputFiles('#audio', audioPath);
+      await page.setInputFiles('#clips-test-hook', clipPaths);
+      await page.setInputFiles('#audio-test-hook', audioPath);
+      if (process.env.EFFECTS) await page.check('#effects-enabled');
       await page.click('#build');
 
       try {

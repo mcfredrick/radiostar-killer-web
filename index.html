@@ -6,25 +6,50 @@
   <style>
     body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem; }
     label { display: block; margin-top: 1rem; font-weight: 600; }
+    .file-row { display: flex; align-items: center; gap: 0.75rem; }
+    .file-row span { color: #555; font-size: 0.9rem; }
     button { margin-top: 1.5rem; padding: 0.6rem 1.2rem; font-size: 1rem; }
+    .file-row button { margin-top: 0.4rem; }
     pre { background: #f4f4f4; padding: 1rem; white-space: pre-wrap; margin-top: 1.5rem; max-height: 300px; overflow-y: auto; }
-    video { margin-top: 1.5rem; max-width: 100%; }
+    video { margin-top: 1.5rem; max-width: 100%; display: block; }
+    a.download { display: inline-block; margin-top: 1rem; }
   </style>
 </head>
 <body>
   <h1>radiostar-killer: browser pipeline test</h1>
 
-  <label>Video clips (select multiple)</label>
-  <input type="file" id="clips" accept="video/*" multiple>
+  <label>Video clips</label>
+  <div class="file-row">
+    <button id="pick-clips" type="button">Select clips</button>
+    <span id="clips-summary">none selected</span>
+  </div>
 
   <label>Audio track</label>
-  <input type="file" id="audio" accept="audio/*">
+  <div class="file-row">
+    <button id="pick-audio" type="button">Select audio</button>
+    <span id="audio-summary">none selected</span>
+  </div>
+
+  <label>Effects</label>
+  <div class="file-row">
+    <label style="font-weight: normal;"><input type="checkbox" id="effects-enabled"> Apply random effects</label>
+  </div>
+  <div class="file-row">
+    <label style="font-weight: normal;">Rate: <input type="range" id="effect-rate" min="0" max="1" step="0.05" value="0.75"></label>
+    <span id="effect-rate-value">0.75</span>
+  </div>
 
   <button id="build">Build video</button>
   <button id="retry-audio" hidden>Retry audio mux</button>
 
+  <!-- Automation-only hooks for testing (Playwright can't drive the native
+       File System Access picker or its OS dialog). Not part of the UI. -->
+  <input type="file" id="clips-test-hook" multiple hidden>
+  <input type="file" id="audio-test-hook" hidden>
+
   <pre id="log"></pre>
   <video id="result" controls hidden></video>
+  <a id="download" class="download" hidden download="radiostar-killer-output.mp4">Download video</a>
 
   <script type="module" src="/src/main.js"></script>
 </body>

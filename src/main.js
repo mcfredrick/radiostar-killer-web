@@ -1,9 +1,58 @@
 import { runPipeline, muxAudio, AudioMuxError } from './pipeline.js';
+import { pickFiles } from './filepicker.js';
 
 const log = document.getElementById('log');
 const resultVideo = document.getElementById('result');
+const downloadLink = document.getElementById('download');
 const buildBtn = document.getElementById('build');
 const retryBtn = document.getElementById('retry-audio');
+const effectsEnabled = document.getElementById('effects-enabled');
+const effectRate = document.getElementById('effect-rate');
+const effectRateValue = document.getElementById('effect-rate-value');
+
+effectRate.addEventListener('input', () => {
+  effectRateValue.textContent = effectRate.value;
+});
+
+let clipFiles = [];
+let audioFile = null;
+
+document.getElementById('pick-clips').addEventListener('click', async () => {
+  const files = await pickFiles({
+    id: 'radiostar-killer-clips',
+    multiple: true,
+    description: 'Video clips',
+    accept: { 'video/*': ['.mp4', '.mov', '.avi', '.webm', '.mkv'] },
+  });
+  if (files) {
+    clipFiles = files;
+    document.getElementById('clips-summary').textContent = `${files.length} clip${files.length === 1 ? '' : 's'} selected`;
+  }
+});
+
+document.getElementById('pick-audio').addEventListener('click', async () => {
+  const files = await pickFiles({
+    id: 'radiostar-killer-audio',
+    multiple: false,
+    description: 'Audio track',
+    accept: { 'audio/*': ['.mp3', '.wav', '.m4a', '.flac', '.ogg'] },
+  });
+  if (files && files.length > 0) {
+    audioFile = files[0];
+    document.getElementById('audio-summary').textContent = audioFile.name;
+  }
+});
+
+// Automation-only: let Playwright drive real <input type=file> elements
+// directly, since it can't operate the native File System Access dialog.
+document.getElementById('clips-test-hook').addEventListener('change', (e) => {
+  clipFiles = Array.from(e.target.files);
+  document.getElementById('clips-summary').textContent = `${clipFiles.length} clip(s) selected (test hook)`;
+});
+document.getElementById('audio-test-hook').addEventListener('change', (e) => {
+  audioFile = e.target.files[0] ?? null;
+  document.getElementById('audio-summary').textContent = audioFile ? `${audioFile.name} (test hook)` : 'none selected';
+});
 
 function append(msg) {
   console.log(msg);
@@ -13,10 +62,13 @@ function append(msg) {
 
 function showResult(buffer) {
   const blob = new Blob([buffer], { type: 'video/mp4' });
-  resultVideo.src = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
+  resultVideo.src = url;
   resultVideo.hidden = false;
+  downloadLink.href = url;
+  downloadLink.hidden = false;
   window.__lastOutput = buffer;
-  append(`Output ready (${(buffer.byteLength / 1024 / 1024).toFixed(2)}MB). Available as window.__lastOutput.`);
+  append(`Output ready (${(buffer.byteLength / 1024 / 1024).toFixed(2)}MB).`);
 }
 
 let pendingRetry = null; // { videoOnlyBuffer, audioBuffer }
@@ -40,9 +92,6 @@ async function runAudioMuxRetry() {
 retryBtn.addEventListener('click', runAudioMuxRetry);
 
 buildBtn.addEventListener('click', async () => {
-  const clipFiles = Array.from(document.getElementById('clips').files);
-  const audioFile = document.getElementById('audio').files[0];
-
   if (clipFiles.length === 0 || !audioFile) {
     append('ERROR: select at least one clip and an audio file');
     return;
@@ -50,13 +99,21 @@ buildBtn.addEventListener('click', async () => {
 
   buildBtn.disabled = true;
   retryBtn.hidden = true;
+  downloadLink.hidden = true;
   pendingRetry = null;
   log.textContent = '';
   resultVideo.hidden = true;
 
   try {
     const t0 = performance.now();
-    const buffer = await runPipeline({ clipFiles, audioFile, seed: 1, onProgress: append });
+    const buffer = await runPipeline({
+      clipFiles,
+      audioFile,
+      seed: 1,
+      effects: effectsEnabled.checked,
+      effectRate: Number(effectRate.value),
+      onProgress: append,
+    });
     const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
     append(`Total wall time: ${elapsed}s`);
     showResult(buffer);

@@ -19,8 +19,8 @@ function waitForServer(proc) {
 }
 
 async function runBuild(page, clipPaths, audioPath, timeoutMs) {
-  await page.setInputFiles('#clips', clipPaths);
-  await page.setInputFiles('#audio', audioPath);
+  await page.setInputFiles('#clips-test-hook', clipPaths);
+  await page.setInputFiles('#audio-test-hook', audioPath);
   await page.click('#build');
   try {
     await page.waitForFunction(

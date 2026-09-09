@@ -15,6 +15,8 @@ import {
   QUALITY_LOW,
   canEncodeAudio,
 } from 'mediabunny';
+import initBeatTrack, { analyze_beats } from './wasm/beat-track-wasm/beat_track_wasm.js';
+import initClipfx, { apply_effect } from './wasm/clipfx-wasm/clipfx_wasm.js';
 
 /**
  * Different browsers/OSes support different AAC encoder configurations (a
@@ -38,7 +40,6 @@ async function pickAudioConfig(numberOfChannels, sampleRate) {
   }
   return { codec: 'pcm-s16', quality: undefined };
 }
-import init, { analyze_beats } from './wasm/beat-track-wasm/beat_track_wasm.js';
 
 /**
  * Thrown when the (fast) audio-muxing step fails after the (slow) video
@@ -56,8 +57,51 @@ export class AudioMuxError extends Error {
 
 let wasmReady = null;
 function ensureWasm() {
-  if (!wasmReady) wasmReady = init();
+  if (!wasmReady) wasmReady = Promise.all([initBeatTrack(), initClipfx()]);
   return wasmReady;
+}
+
+// Mirrors radiostar-killer's effects.py: one random effect roll per clip
+// (not per frame), with the same parameter ranges as the Python version.
+const EFFECT_NAMES = [
+  'gamma', 'brightness', 'contrast', 'black_and_white', 'invert',
+  'mirror_x', 'mirror_y', 'color_tint', 'painting', 'blur', 'zoom_in',
+];
+
+function pickEffectForClip(rng) {
+  const name = EFFECT_NAMES[Math.floor(rng() * EFFECT_NAMES.length)];
+  switch (name) {
+    case 'gamma':
+      return { name, p0: 0.5 + rng() * 1.0 };
+    case 'brightness':
+      return { name, p0: 0.7 + rng() * 0.7 };
+    case 'contrast':
+      return { name, p0: -20 + rng() * 40, p1: -50 + rng() * 100 };
+    case 'color_tint':
+      return { name, p0: 0.7 + rng() * 0.6, p1: 0.7 + rng() * 0.6, p2: 0.7 + rng() * 0.6 };
+    case 'painting':
+      return { name, p0: 1.0 + rng() * 1.0, p1: 0.003 + rng() * 0.007 };
+    case 'blur':
+      return { name, p0: 1.0 + rng() * 2.0 };
+    case 'zoom_in':
+      return { name, endZoom: 1.1 + rng() * 0.2 }; // progress is computed per-frame
+    default:
+      return { name }; // black_and_white, invert, mirror_x, mirror_y take no params
+  }
+}
+
+/** Apply `effect` to the current contents of `ctx` (mutates it in place). */
+function applyEffectToCanvas(ctx, width, height, effect, progress) {
+  const imageData = ctx.getImageData(0, 0, width, height);
+  const view = new Uint8Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.length);
+  let p0 = effect.p0 ?? 0;
+  const p1 = effect.p1 ?? 0;
+  const p2 = effect.p2 ?? 0;
+  if (effect.name === 'zoom_in') {
+    p0 = progress;
+  }
+  apply_effect(effect.name, view, width, height, p0, effect.name === 'zoom_in' ? effect.endZoom : p1, p2);
+  ctx.putImageData(imageData, 0, 0);
 }
 
 /** Partition beat timestamps into groups of 4 (port of radiostar-killer's group_beats). */
@@ -130,7 +174,16 @@ function mulberry32(seed) {
  * groups, build a composed video, and mux the original audio. Returns an
  * MP4 ArrayBuffer.
  */
-export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution = [1920, 1080], fps = 30, onProgress = () => {} }) {
+export async function runPipeline({
+  clipFiles,
+  audioFile,
+  seed = 1,
+  resolution = [1920, 1080],
+  fps = 30,
+  effects = false,
+  effectRate = 0.75,
+  onProgress = () => {},
+}) {
   await ensureWasm();
 
   onProgress('Decoding audio for beat analysis...');
@@ -166,7 +219,10 @@ export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution =
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
+  // willReadFrequently: effects call getImageData every frame; without
+  // this hint the browser optimizes for write-only canvases and readback
+  // becomes much slower.
+  const ctx = canvas.getContext('2d', { willReadFrequently: effects });
 
   // Video-only output first: this is the expensive part (one decode per
   // clip). Finalizing it as its own checkpoint means a later failure while
@@ -182,7 +238,12 @@ export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution =
 
   for (let idx = 0; idx < assignments.length; idx++) {
     const a = assignments[idx];
-    onProgress(`Clip ${idx + 1}/${assignments.length}: ${a.file.name} (${a.targetDuration.toFixed(2)}s)`);
+    // One roll per clip (not per frame), matching the Python pipeline.
+    const activeEffect = effects && rng() < effectRate ? pickEffectForClip(rng) : null;
+    onProgress(
+      `Clip ${idx + 1}/${assignments.length}: ${a.file.name} (${a.targetDuration.toFixed(2)}s)` +
+        (activeEffect ? ` [effect: ${activeEffect.name}]` : '')
+    );
 
     const input = new Input({ source: new BlobSource(a.file), formats: ALL_FORMATS });
     const videoTrack = await input.getPrimaryVideoTrack();
@@ -202,6 +263,9 @@ export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution =
       const segEnd = Math.min(segStart + (a.targetDuration - elapsed), a.originalDuration);
       for await (const { canvas: frameCanvas } of sink.canvases(segStart, segEnd)) {
         ctx.drawImage(frameCanvas, 0, 0, width, height);
+        if (activeEffect) {
+          applyEffectToCanvas(ctx, width, height, activeEffect, elapsed / a.targetDuration);
+        }
         await videoSource.add(globalTime, frameDuration);
         globalTime += frameDuration;
         elapsed += frameDuration;
