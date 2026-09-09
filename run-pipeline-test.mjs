@@ -1,11 +1,23 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 
 const PORT = 5173;
 const timeoutMs = Number(process.env.TIMEOUT_MS || 180000);
-const clipPaths = process.argv.slice(2, -1);
-const audioPath = process.argv[process.argv.length - 1];
+
+// --clips-file <path> lists one clip path per line, avoiding shell
+// quoting headaches with spaces in directory names. Last CLI arg is
+// still the audio path either way.
+let clipPaths, audioPath;
+const clipsFileIdx = process.argv.indexOf('--clips-file');
+if (clipsFileIdx !== -1) {
+  const clipsFile = process.argv[clipsFileIdx + 1];
+  clipPaths = readFileSync(clipsFile, 'utf-8').split('\n').map((l) => l.trim()).filter(Boolean);
+  audioPath = process.argv[process.argv.length - 1];
+} else {
+  clipPaths = process.argv.slice(2, -1);
+  audioPath = process.argv[process.argv.length - 1];
+}
 
 function waitForServer(proc) {
   return new Promise((resolve, reject) => {

@@ -12,7 +12,7 @@
   </style>
 </head>
 <body>
-  <h1>radiostar-killer — browser pipeline test</h1>
+  <h1>radiostar-killer: browser pipeline test</h1>
 
   <label>Video clips (select multiple)</label>
   <input type="file" id="clips" accept="video/*" multiple>
@@ -21,6 +21,7 @@
   <input type="file" id="audio" accept="audio/*">
 
   <button id="build">Build video</button>
+  <button id="retry-audio" hidden>Retry audio mux</button>
 
   <pre id="log"></pre>
   <video id="result" controls hidden></video>

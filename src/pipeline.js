@@ -7,10 +7,26 @@ import {
   CanvasSource,
   AudioBufferSource,
   CanvasSink,
+  EncodedVideoPacketSource,
+  EncodedPacketSink,
   ALL_FORMATS,
   QUALITY_HIGH,
 } from 'mediabunny';
 import init, { analyze_beats } from './wasm/beat-track-wasm/beat_track_wasm.js';
+
+/**
+ * Thrown when the (fast) audio-muxing step fails after the (slow) video
+ * build already succeeded. Carries the already-built video-only buffer so
+ * callers can retry just the mux step instead of rebuilding every clip.
+ */
+export class AudioMuxError extends Error {
+  constructor(cause, videoOnlyBuffer, audioBuffer) {
+    super(`Audio muxing failed after the video was already built: ${cause && cause.message ? cause.message : cause}`);
+    this.cause = cause;
+    this.videoOnlyBuffer = videoOnlyBuffer;
+    this.audioBuffer = audioBuffer;
+  }
+}
 
 let wasmReady = null;
 function ensureWasm() {
@@ -110,6 +126,7 @@ export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution =
   for (const file of clipFiles) {
     const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
     durations.set(file, await input.computeDuration());
+    input.dispose();
   }
 
   const shuffled = shuffle(clipFiles, rng);
@@ -125,12 +142,12 @@ export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution =
   canvas.height = height;
   const ctx = canvas.getContext('2d');
 
+  // Video-only output first: this is the expensive part (one decode per
+  // clip). Finalizing it as its own checkpoint means a later failure while
+  // muxing audio (a fast, separate step) doesn't throw away this work.
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
   const videoSource = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
   output.addVideoTrack(videoSource, { frameRate: fps });
-
-  const audioSource = new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH });
-  output.addAudioTrack(audioSource);
 
   await output.start();
 
@@ -166,14 +183,69 @@ export async function runPipeline({ clipFiles, audioFile, seed = 1, resolution =
       }
       if (segEnd - segStart < frameDuration) break; // avoid infinite loop on tiny/failed reads
     }
+
+    // Free this clip's decoder resources before moving to the next one.
+    // Without this, long pipelines (dozens of clips) can exhaust the
+    // browser's concurrent decoder/encoder budget by the time the final
+    // audio encoder needs to spin up.
+    input.dispose();
   }
 
-  onProgress('Adding audio track...');
-  await audioSource.add(audioBuffer);
-
-  onProgress('Finalizing...');
+  onProgress('Finalizing video...');
   await output.finalize();
+  const videoOnlyBuffer = output.target.buffer;
 
-  onProgress('Done!');
-  return output.target.buffer;
+  onProgress('Video built. Muxing audio...');
+  try {
+    return await muxAudio(videoOnlyBuffer, audioBuffer, onProgress);
+  } catch (cause) {
+    throw new AudioMuxError(cause, videoOnlyBuffer, audioBuffer);
+  }
+}
+
+/**
+ * Mux an AudioBuffer into a video-only MP4 (given as an ArrayBuffer), by
+ * remuxing the existing encoded video packets as-is (no re-decode/re-encode)
+ * and freshly encoding the audio. This is fast, since it does no video
+ * codec work, so it's safe to retry on its own if it fails.
+ */
+export async function muxAudio(videoOnlyBuffer, audioBuffer, onProgress = () => {}) {
+  const videoOnlyInput = new Input({
+    source: new BlobSource(new Blob([videoOnlyBuffer], { type: 'video/mp4' })),
+    formats: ALL_FORMATS,
+  });
+
+  try {
+    const videoTrack = await videoOnlyInput.getPrimaryVideoTrack();
+    const decoderConfig = await videoTrack.getDecoderConfig();
+    const packetSink = new EncodedPacketSink(videoTrack);
+
+    const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+    const videoPacketSource = new EncodedVideoPacketSource(videoTrack.codec);
+    output.addVideoTrack(videoPacketSource, { frameRate: videoTrack.frameRate ?? undefined });
+
+    const audioSource = new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH });
+    output.addAudioTrack(audioSource);
+
+    await output.start();
+
+    let first = true;
+    let packet = await packetSink.getFirstPacket();
+    while (packet) {
+      await videoPacketSource.add(packet, first ? { decoderConfig } : undefined);
+      first = false;
+      packet = await packetSink.getNextPacket(packet);
+    }
+
+    onProgress('Encoding audio...');
+    await audioSource.add(audioBuffer);
+
+    onProgress('Finalizing...');
+    await output.finalize();
+
+    onProgress('Done!');
+    return output.target.buffer;
+  } finally {
+    videoOnlyInput.dispose();
+  }
 }
