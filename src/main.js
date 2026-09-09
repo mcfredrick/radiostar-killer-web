@@ -2,6 +2,7 @@ import { runPipeline, muxAudio, applyVhsLook, AudioMuxError } from './pipeline.j
 import { pickFiles } from './filepicker.js';
 
 const log = document.getElementById('log');
+const screenFrame = document.getElementById('screen-frame');
 const demoVideo = document.getElementById('demo-video');
 const demoBadge = document.querySelector('.demo-badge');
 const resultVideo = document.getElementById('result');
@@ -13,9 +14,17 @@ const retryBtn = document.getElementById('retry-audio');
 const effectsEnabled = document.getElementById('effects-enabled');
 const effectRate = document.getElementById('effect-rate');
 const effectRateValue = document.getElementById('effect-rate-value');
+const crtPreview = document.getElementById('crt-preview');
 
 effectRate.addEventListener('input', () => {
   effectRateValue.textContent = effectRate.value;
+});
+
+// The CRT/scanline look on the preview is just a CSS overlay over the
+// .screen element; it never touches the actual video pixels (that's what
+// applyVhsLook / "Download (VHS look)" is for). This only affects viewing.
+crtPreview.addEventListener('change', () => {
+  screenFrame.classList.toggle('crt-off', !crtPreview.checked);
 });
 
 let clipFiles = [];

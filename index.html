@@ -199,6 +199,22 @@
     }
     .screen video { display: block; width: 100%; }
 
+    /* CRT preview effect: purely visual, layered over the video element.
+       Toggleable (.screen.crt-off hides it) and separate from the actual
+       "VHS look" download, which bakes a similar look into real pixels. */
+    .screen::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.5) 100%),
+        repeating-linear-gradient(180deg, rgba(0,0,0,0.22) 0px, rgba(0,0,0,0.22) 1px, transparent 2px, transparent 3px);
+      mix-blend-mode: multiply;
+    }
+    .screen.crt-off::after { display: none; }
+
     .demo-badge {
       position: absolute;
       top: 0.6rem;
@@ -212,6 +228,16 @@
       border-radius: 3px;
       pointer-events: none;
     }
+
+    .crt-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.6rem;
+      font-size: 0.95rem;
+      color: var(--vhs-dim);
+    }
+    .crt-toggle-row input { accent-color: var(--vhs-pink); }
 
     a.download {
       display: block;
@@ -291,6 +317,10 @@
     <div class="demo-badge">▶ DEMO: YOUR VIDEO SHOWS UP HERE</div>
     <video id="demo-video" src="/demo.mp4" autoplay muted loop playsinline></video>
     <video id="result" controls hidden></video>
+  </div>
+  <div class="crt-toggle-row">
+    <input type="checkbox" id="crt-preview" checked>
+    <label for="crt-preview">📼 CRT preview effect (preview only: your download is clean unless you pick VHS look)</label>
   </div>
   <a id="download" class="download" hidden download="radiostar-killer-output.mp4">⇓ DOWNLOAD (CLEAN)</a>
   <button id="generate-vhs" hidden>📼 GENERATE VHS LOOK</button>
