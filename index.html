@@ -191,6 +191,11 @@
 
     .screen {
       position: relative;
+      /* Sits above the page-wide scanline overlay (body::before, z-index
+         50), so the video's CRT look is controlled only by .screen::after
+         below, which the checkbox actually toggles. Without this, the
+         ambient page overlay bled through even with the box unchecked. */
+      z-index: 60;
       border: 10px solid #1c1c24;
       border-radius: 10px;
       box-shadow: 0 0 0 3px #000, 0 8px 24px rgba(0,0,0,0.6), inset 0 0 20px rgba(0,0,0,0.6);
