@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <title>RADIOSTAR KILLER</title>
+  <meta name="description" content="Upload video clips and a song, and get a beat-synced music video back, built entirely in your browser. Free, no upload to any server, no install.">
+  <meta property="og:title" content="Radiostar Killer">
+  <meta property="og:description" content="Upload video clips and a song, and get a beat-synced music video back, built entirely in your browser.">
+  <meta property="og:type" content="website">
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://traffic.dayjob.dev/js/pa-PL9SAirynO3pj1P5tkf4k.js"></script>
   <script>
@@ -114,6 +118,21 @@
       margin: 0 0 0.9rem;
       letter-spacing: 1px;
     }
+
+    .liner-notes summary.panel-label {
+      cursor: pointer;
+      margin: 0;
+      list-style: none;
+    }
+    .liner-notes summary.panel-label::-webkit-details-marker { display: none; }
+    .liner-notes[open] summary.panel-label { margin-bottom: 0.9rem; }
+    .liner-notes p {
+      font-size: 1.05rem;
+      line-height: 1.4;
+      color: var(--vhs-text);
+      margin: 0 0 0.8rem;
+    }
+    .liner-notes p:last-child { margin-bottom: 0; }
 
     .file-row { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.6rem; }
     .file-row:last-child { margin-bottom: 0; }
@@ -277,6 +296,13 @@
 <body>
   <h1 class="title">RADIOSTAR<br>KILLER</h1>
   <p class="subtitle">◈ beat-synced music videos, cut live in your browser ◈</p>
+
+  <details class="panel liner-notes">
+    <summary class="panel-label">▶ WHAT IS THIS?</summary>
+    <p>Radiostar Killer turns your video clips and a song into a beat-synced music video: it finds the beats in your track, cuts your clips to match, and can mess with the footage along the way (color shifts, mirrors, blur, and more). Everything runs in your own browser. Nothing gets uploaded anywhere, and nothing is stored once you close the tab.</p>
+    <p>How to use it: pick a folder of clips, pick a song, hit build. Turn on effects if you want the cuts randomized with extra style. When it's done, download the clean version, or bake in a VHS look before saving.</p>
+    <p>Built for musicians, video editors, and anyone who wants a fast rough cut without opening an editor.</p>
+  </details>
 
   <div class="panel">
     <p class="panel-label">▶ SOURCE TAPE: CLIPS</p>
