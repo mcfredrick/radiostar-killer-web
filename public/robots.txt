@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://radiostar-killer.dayjob.dev/sitemap.xml

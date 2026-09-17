@@ -77,9 +77,6 @@ EFFECTS=1 node run-pipeline-test.mjs ...   # exercise the effects path
 
 - No error handling for unsupported browsers (e.g. no WebCodecs, no
   File System Access API beyond the picker fallback).
-- No SEO/explanation copy for first-time visitors yet (planned: a collapsed
-  liner-notes-style panel, real `<meta>` tags, matching the existing panel
-  style, not a page redesign).
 - Effect selection is random-per-clip only (mirroring the Python version's
   `--effects --effect-rate`); no UI to force a specific named effect yet.
 - Not yet ported from the Python version: transitions, split screen, climax
