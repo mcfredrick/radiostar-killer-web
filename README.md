@@ -82,3 +82,19 @@ EFFECTS=1 node run-pipeline-test.mjs ...   # exercise the effects path
 - Not yet ported from the Python version: transitions, split screen, climax
   burst, generated visualizer clips, title card/info overlay, shorts
   generation.
+
+## Pro
+
+Widescreen 1080p stays free. Vertical 9:16, square and 4K output are Pro
+(`src/pro.js`). Pro is sold through [Polar](https://polar.sh), which issues a
+license key at checkout; the page checks it with Polar's public license-key
+endpoint, which needs no secret, so there is still no server. Set these at
+build time (for example in the host's environment variables):
+
+```
+VITE_PRO_CHECKOUT_URL=<Polar checkout link for the Pro product>
+VITE_POLAR_ORG_ID=<Polar organization id>
+```
+
+Without them the page shows Pro as coming soon and the Pro formats stay locked.
+Plausible events: `video_started`, `video_finished`, `pro_clicked`, `pro_purchased`.
