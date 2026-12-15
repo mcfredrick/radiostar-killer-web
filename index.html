@@ -322,6 +322,12 @@
       margin-top: 0.75rem;
     }
 
+    .format-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; font-size: 1.1rem; }
+    .format-row input { accent-color: var(--vhs-pink); }
+    .pro-tag { font-family: 'Press Start 2P', monospace; font-size: 0.55rem; color: var(--vhs-bg); background: var(--vhs-yellow); padding: 0.15rem 0.35rem; border-radius: 2px; }
+    #pro-panel .file-row { flex-wrap: wrap; }
+    #pro-key { font-family: 'VT323', monospace; font-size: 1.1rem; background: var(--vhs-bg); color: var(--vhs-text); border: 2px solid var(--vhs-dim); padding: 0.35rem 0.5rem; flex: 1; min-width: 12rem; }
+    #pro-status { color: var(--vhs-yellow); }
     a.download.vhs {
       background: var(--vhs-pink);
       border-bottom-color: #8a0a7a;
@@ -367,6 +373,24 @@
     </div>
   </div>
 
+  <div class="panel">
+    <p class="panel-label">▶ FORMAT</p>
+    <label class="format-row"><input type="radio" name="format" value="wide" checked> Widescreen 1080p (YouTube)</label>
+    <label class="format-row"><input type="radio" name="format" value="vertical"> Vertical 9:16 (Shorts, Reels, TikTok) <span class="pro-tag">PRO</span></label>
+    <label class="format-row"><input type="radio" name="format" value="square"> Square 1:1 (Instagram feed) <span class="pro-tag">PRO</span></label>
+    <label class="format-row"><input type="radio" name="format" value="uhd"> 4K widescreen <span class="pro-tag">PRO</span></label>
+  </div>
+  <div class="panel" id="pro-panel">
+    <p class="panel-label">▶ PRO</p>
+    <p id="pro-status" class="file-row">Pro adds vertical, square and 4K videos. <span id="pro-price"></span></p>
+    <div class="file-row" id="pro-buy-row">
+      <button id="pro-buy" type="button">UNLOCK PRO</button>
+    </div>
+    <div class="file-row" id="pro-key-row">
+      <input id="pro-key" type="text" placeholder="Paste your Pro key" autocomplete="off" spellcheck="false">
+      <button id="pro-activate" type="button">ACTIVATE</button>
+    </div>
+  </div>
   <button id="build">◉ BUILD VIDEO</button>
   <button id="retry-audio" hidden>↻ RETRY AUDIO MUX</button>
 

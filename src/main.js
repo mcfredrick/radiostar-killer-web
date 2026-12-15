@@ -1,5 +1,6 @@
 import { runPipeline, muxAudio, applyVhsLook, AudioMuxError } from './pipeline.js';
 import { pickFiles } from './filepicker.js';
+import { FORMATS, PRO_PRICE, isPro, activate, recheck, openCheckout, proConfigured, track } from './pro.js';
 
 const log = document.getElementById('log');
 const screenFrame = document.getElementById('screen-frame');
@@ -25,6 +26,52 @@ effectRate.addEventListener('input', () => {
 // applyVhsLook / "Download (VHS look)" is for). This only affects viewing.
 crtPreview.addEventListener('change', () => {
   screenFrame.classList.toggle('crt-off', !crtPreview.checked);
+});
+
+// --- Pro ---
+const proStatus = document.getElementById('pro-status');
+const proBuyRow = document.getElementById('pro-buy-row');
+const proKeyRow = document.getElementById('pro-key-row');
+const proKey = document.getElementById('pro-key');
+
+function renderPro() {
+  if (isPro()) {
+    proStatus.textContent = 'Pro is on. Thanks for supporting Radiostar Killer.';
+    proBuyRow.hidden = true;
+    proKeyRow.hidden = true;
+  } else if (!proConfigured()) {
+    proStatus.textContent = 'Pro (vertical, square and 4K videos) is coming soon.';
+    proBuyRow.hidden = true;
+    proKeyRow.hidden = true;
+  } else {
+    document.getElementById('pro-price').textContent = PRO_PRICE + '.';
+  }
+}
+renderPro();
+recheck().then(renderPro);
+
+document.getElementById('pro-buy').addEventListener('click', () => openCheckout('pro_panel'));
+document.getElementById('pro-activate').addEventListener('click', async () => {
+  if (!proKey.value.trim()) return;
+  try {
+    const ok = await activate(proKey.value);
+    if (ok) renderPro();
+    else proStatus.textContent = "That key wasn't accepted. Check it and try again.";
+  } catch (e) {
+    proStatus.textContent = `Couldn't check the key: ${e.message}`;
+  }
+});
+
+function selectedFormat() {
+  const v = document.querySelector('input[name="format"]:checked')?.value || 'wide';
+  return { id: v, ...FORMATS[v] };
+}
+
+document.querySelectorAll('input[name="format"]').forEach((el) => {
+  el.addEventListener('change', () => {
+    const f = selectedFormat();
+    if (f.pro && !isPro()) track('pro_clicked', { from: 'format_' + f.id });
+  });
 });
 
 let clipFiles = [];
@@ -157,6 +204,13 @@ buildBtn.addEventListener('click', async () => {
     return;
   }
 
+  const format = selectedFormat();
+  if (format.pro && !isPro()) {
+    append(`${format.label} is a Pro format. Unlock Pro below, or pick Widescreen 1080p.`);
+    document.getElementById('pro-panel').scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+
   buildBtn.disabled = true;
   retryBtn.hidden = true;
   downloadLink.hidden = true;
@@ -167,23 +221,26 @@ buildBtn.addEventListener('click', async () => {
   log.textContent = '';
 
   try {
+    track('video_started', { format: format.id, effects: effectsEnabled.checked });
     const t0 = performance.now();
     const result = await runPipeline({
       clipFiles,
       audioFile,
       seed: 1,
+      resolution: format.resolution,
       effects: effectsEnabled.checked,
       effectRate: Number(effectRate.value),
       onProgress: append,
     });
     const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
     append(`Total wall time: ${elapsed}s`);
+    track('video_finished', { format: format.id });
     showResult(result);
   } catch (e) {
     if (e instanceof AudioMuxError) {
       append(`ERROR: ${e.message}`);
       append('The video itself was already built successfully. Click "Retry audio mux" to finish without rebuilding it.');
-      pendingRetry = { videoOnlyBuffer: e.videoOnlyBuffer, audioBuffer: e.audioBuffer, resolution: [1920, 1080], fps: 30 };
+      pendingRetry = { videoOnlyBuffer: e.videoOnlyBuffer, audioBuffer: e.audioBuffer, resolution: format.resolution, fps: 30 };
       retryBtn.hidden = false;
     } else {
       append(`ERROR: ${e && e.stack ? e.stack : e}`);
