@@ -23,4 +23,12 @@
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://radiostar-killer.dayjob.dev/guides/music-video-without-showing-your-face/</loc>
+    <lastmod>2026-12-21</lastmod>
+  </url>
+  <url>
+    <loc>https://radiostar-killer.dayjob.dev/guides/montage-video-with-music/</loc>
+    <lastmod>2026-12-21</lastmod>
+  </url>
 </urlset>
