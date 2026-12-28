@@ -40,7 +40,7 @@ function renderPro() {
     proBuyRow.hidden = true;
     proKeyRow.hidden = true;
   } else if (!proConfigured()) {
-    proStatus.textContent = 'Pro (vertical, square and 4K videos) is coming soon.';
+    proStatus.innerHTML = 'Pro (vertical, square and 4K videos) is coming soon. <a href="/pro/" id="pro-more">See what Pro adds</a>';
     proBuyRow.hidden = true;
     proKeyRow.hidden = true;
   } else {
@@ -210,7 +210,9 @@ buildBtn.addEventListener('click', async () => {
 
   const format = selectedFormat();
   if (format.pro && !isPro()) {
-    append(`${format.label} is a Pro format. Unlock Pro below, or pick Widescreen 1080p.`);
+    append(proConfigured()
+      ? `${format.label} is a Pro format. Unlock Pro below, or pick Widescreen 1080p.`
+      : `${format.label} is coming soon with Pro. Pick Widescreen 1080p for now.`);
     document.getElementById('pro-panel').scrollIntoView({ behavior: 'smooth' });
     return;
   }

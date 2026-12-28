@@ -112,4 +112,9 @@ Settings:
 
 The deploy workflow copies the three GitHub secrets to the Cloudflare Pages
 project as Function secrets. Tests: `node --test tests/license.test.mjs`.
-Plausible events: `video_started`, `video_finished`, `pro_clicked`, `pro_purchased`.
+Until `VITE_PRO_CHECKOUT_URL` is set, Pro shows as coming soon and links to
+`/pro/` (`public/pro/index.html`, not indexed). Its page views in Plausible are the
+main demand signal; no goal setup is needed to see them.
+
+Plausible events: `video_started`, `video_finished`, `pro_clicked`, `pro_purchased`
+(custom events show in Plausible once a goal with the same name is added).
