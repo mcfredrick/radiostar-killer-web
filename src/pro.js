@@ -1,18 +1,15 @@
-// Pro unlock. No server: keys are sold and checked by Polar
-// (https://polar.sh), whose public license-key check needs no secret and is
-// meant for client apps. Both settings come from build-time env vars so the
-// page works (with Pro locked) before the store exists.
-//   VITE_PRO_CHECKOUT_URL  Polar checkout link for the Pro product
-//   VITE_POLAR_ORG_ID      Polar organization id (a public UUID)
+// Pro unlock. Sold with a Stripe Payment Link (Managed Payments, so Stripe is
+// the seller and handles sales tax). After payment Stripe sends the buyer back
+// with ?session_id=..., and /api/claim (a Cloudflare Pages Function) turns a
+// paid session into a Pro key. /api/verify rechecks a key, so refunds lose Pro.
+//   VITE_PRO_CHECKOUT_URL  the Stripe Payment Link for the Pro product
 
 const CHECKOUT_URL = import.meta.env.VITE_PRO_CHECKOUT_URL || '';
-const ORG_ID = import.meta.env.VITE_POLAR_ORG_ID || '';
-const VALIDATE_URL = 'https://api.polar.sh/v1/customer-portal/license-keys/validate';
 const STORE_KEY = 'rsk_pro';
 const RECHECK_MS = 7 * 24 * 3600 * 1000;
 
 export const PRO_PRICE = '$39 one-time';
-export const proConfigured = () => Boolean(CHECKOUT_URL && ORG_ID);
+export const proConfigured = () => Boolean(CHECKOUT_URL);
 
 export function track(event, props) {
   try { window.plausible?.(event, props ? { props } : undefined); } catch { /* analytics never breaks the app */ }
@@ -22,47 +19,62 @@ function saved() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
 }
 
+function store(key) {
+  localStorage.setItem(STORE_KEY, JSON.stringify({ key, checkedAt: Date.now() }));
+}
+
 /** True if a key was accepted before. A network failure on a recheck keeps Pro on. */
 export function isPro() {
   return Boolean(saved()?.key);
 }
 
+export function savedKey() {
+  return saved()?.key || '';
+}
+
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status >= 500) throw new Error(`Pro check failed (${res.status})`);
+  return res.json();
+}
+
 export async function validateKey(key) {
-  const res = await fetch(VALIDATE_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ key: key.trim(), organization_id: ORG_ID }),
-  });
-  if (res.status === 404 || res.status === 422) return false;
-  if (!res.ok) throw new Error(`License check failed (${res.status})`);
-  const data = await res.json();
-  return data.status === 'granted';
+  return (await post('/api/verify', { key: key.trim() })).valid === true;
 }
 
 export async function activate(key) {
-  if (!proConfigured()) throw new Error('Pro is not on sale yet.');
   const ok = await validateKey(key);
-  if (ok) {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ key: key.trim(), checkedAt: Date.now() }));
-    track('pro_purchased');
-  }
+  if (ok) store(key.trim());
   return ok;
 }
 
-/** Recheck a stored key weekly; drop it only if Polar says it's no longer valid. */
+/** After checkout, Stripe sends the buyer back with ?session_id=. Returns the new key, or ''. */
+export async function claimFromUrl() {
+  const url = new URL(location.href);
+  const sessionId = url.searchParams.get('session_id');
+  if (!sessionId) return '';
+  const { key } = await post('/api/claim', { session_id: sessionId });
+  if (!key) throw new Error('not paid yet');
+  store(key);
+  url.searchParams.delete('session_id');
+  history.replaceState(null, '', url);
+  track('pro_purchased');
+  return key;
+}
+
+/** Recheck a stored key weekly; drop it only if the server says it's no longer valid. */
 export async function recheck() {
   const s = saved();
-  if (!s?.key || !proConfigured() || Date.now() - (s.checkedAt || 0) < RECHECK_MS) return;
+  if (!s?.key || Date.now() - (s.checkedAt || 0) < RECHECK_MS) return;
   try {
-    const ok = await validateKey(s.key);
-    if (ok) localStorage.setItem(STORE_KEY, JSON.stringify({ ...s, checkedAt: Date.now() }));
+    if (await validateKey(s.key)) store(s.key);
     else localStorage.removeItem(STORE_KEY);
   } catch { /* offline: keep Pro */ }
 }
 
 export function openCheckout(from) {
   track('pro_clicked', { from });
-  if (CHECKOUT_URL) window.open(CHECKOUT_URL, '_blank', 'noopener');
+  if (CHECKOUT_URL) window.location.href = CHECKOUT_URL;
 }
 
 // Output formats. Widescreen 1080p stays free, as it is today.

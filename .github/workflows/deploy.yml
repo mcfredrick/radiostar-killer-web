@@ -21,6 +21,20 @@ jobs:
 
       - run: npm run build
 
+      # Pro's Functions read these at runtime. Skipped until the GitHub secrets exist.
+      - name: Copy Pro secrets to Cloudflare
+        env:
+          STRIPE_KEY: ${{ secrets.STRIPE_KEY }}
+          LICENSE_SECRET: ${{ secrets.LICENSE_SECRET }}
+          STRIPE_PAYMENT_LINK_ID: ${{ secrets.STRIPE_PAYMENT_LINK_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$STRIPE_KEY" ]; then echo "Pro secrets not set yet"; exit 0; fi
+          node -e 'const e = process.env; require("fs").writeFileSync("/tmp/pro-secrets.json", JSON.stringify({ STRIPE_KEY: e.STRIPE_KEY, LICENSE_SECRET: e.LICENSE_SECRET, STRIPE_PAYMENT_LINK_ID: e.STRIPE_PAYMENT_LINK_ID }))'
+          npx --yes wrangler@4 pages secret bulk /tmp/pro-secrets.json --project-name=radiostar-killer
+          rm /tmp/pro-secrets.json
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:

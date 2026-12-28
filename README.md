@@ -86,15 +86,30 @@ EFFECTS=1 node run-pipeline-test.mjs ...   # exercise the effects path
 ## Pro
 
 Widescreen 1080p stays free. Vertical 9:16, square and 4K output are Pro
-(`src/pro.js`). Pro is sold through [Polar](https://polar.sh), which issues a
-license key at checkout; the page checks it with Polar's public license-key
-endpoint, which needs no secret, so there is still no server. Set these at
-build time (for example in the host's environment variables):
+(`src/pro.js`). Pro is a $39 one-time unlock sold with a Stripe Payment Link
+with Managed Payments turned on, so Stripe is the seller of record and handles
+sales tax and VAT.
 
-```
-VITE_PRO_CHECKOUT_URL=<Polar checkout link for the Pro product>
-VITE_POLAR_ORG_ID=<Polar organization id>
-```
+How a sale works:
 
-Without them the page shows Pro as coming soon and the Pro formats stay locked.
+1. The Payment Link's "after payment" redirect is
+   `https://radiostar-killer.dayjob.dev/?session_id={CHECKOUT_SESSION_ID}`.
+2. The page posts the session id to `/api/claim` (`functions/api/claim.js`, a
+   Cloudflare Pages Function). It checks with Stripe that the session is paid,
+   came from the Pro Payment Link and isn't refunded, then returns a Pro key.
+3. The key is the session id plus an HMAC of it (`lib/license.js`), so no
+   database is needed. The page stores it and shows it for use on another
+   computer; `/api/verify` rechecks it weekly, so a refund turns Pro off.
+
+Settings:
+
+| Where | Name | What |
+|---|---|---|
+| `.env.production` | `VITE_PRO_CHECKOUT_URL` | the Payment Link URL (public). Unset = Pro shows "coming soon". |
+| GitHub secret | `STRIPE_KEY` | restricted key, Read on Checkout Sessions, Payment Intents and Charges |
+| GitHub secret | `LICENSE_SECRET` | random string that signs keys; never change it, or old keys stop working |
+| GitHub secret | `STRIPE_PAYMENT_LINK_ID` | the Payment Link's id (`plink_...`) |
+
+The deploy workflow copies the three GitHub secrets to the Cloudflare Pages
+project as Function secrets. Tests: `node --test tests/license.test.mjs`.
 Plausible events: `video_started`, `video_finished`, `pro_clicked`, `pro_purchased`.

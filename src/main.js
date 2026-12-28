@@ -1,6 +1,6 @@
 import { runPipeline, muxAudio, applyVhsLook, AudioMuxError } from './pipeline.js';
 import { pickFiles } from './filepicker.js';
-import { FORMATS, PRO_PRICE, isPro, activate, recheck, openCheckout, proConfigured, track } from './pro.js';
+import { FORMATS, PRO_PRICE, isPro, savedKey, activate, recheck, claimFromUrl, openCheckout, proConfigured, track } from './pro.js';
 
 const log = document.getElementById('log');
 const screenFrame = document.getElementById('screen-frame');
@@ -36,7 +36,7 @@ const proKey = document.getElementById('pro-key');
 
 function renderPro() {
   if (isPro()) {
-    proStatus.textContent = 'Pro is on. Thanks for supporting Radiostar Killer.';
+    proStatus.textContent = `Pro is on. Thanks for supporting Radiostar Killer. Your Pro key, to use Pro on another computer: ${savedKey()}`;
     proBuyRow.hidden = true;
     proKeyRow.hidden = true;
   } else if (!proConfigured()) {
@@ -48,7 +48,11 @@ function renderPro() {
   }
 }
 renderPro();
-recheck().then(renderPro);
+claimFromUrl()
+  .then((key) => { if (key) renderPro(); })
+  .catch(() => { proStatus.textContent = "Your payment went through, but the Pro key didn't load. Reload this page to try again."; })
+  .then(recheck)
+  .then(renderPro);
 
 document.getElementById('pro-buy').addEventListener('click', () => openCheckout('pro_panel'));
 document.getElementById('pro-activate').addEventListener('click', async () => {
